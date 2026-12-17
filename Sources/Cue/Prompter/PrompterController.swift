@@ -31,9 +31,14 @@ struct PrompterGeometry: Equatable {
     var topBand: CGFloat
     /// Width of the camera notch, 0 when the display has none.
     var notchWidth: CGFloat
-    /// Pinned to the top edge (square top corners) rather than floating.
+    /// Pinned to the top edge, growing out of the notch, rather than floating.
     var attached: Bool
 
+    /// Room on each side for the notch's concave top corners. The frame always includes it,
+    /// so dragging away and back keeps the same horizontal reference.
+    static let shoulder: CGFloat = 10
+    /// The notch's size when it has none of its own (external displays, Macs without one).
+    static let virtualNotch = CGSize(width: 190, height: 32)
     static let lineHeightMultiple: CGFloat = 1.34
     static let peekLines: CGFloat = 0.45
     static let snap = CGSize(width: 40, height: 24)
@@ -55,7 +60,7 @@ struct PrompterGeometry: Equatable {
         let band: CGFloat = attached ? max(hasNotch ? screen.safeAreaInsets.top : menuBar, 26) : 30
 
         let minWidth = notchWidth > 0 ? notchWidth + 220 : 320
-        let width = min(max(CGFloat(settings.panelWidth), minWidth), max(frame.width - 40, minWidth))
+        let width = min(max(CGFloat(settings.panelWidth), minWidth), max(frame.width - 40, minWidth)) + shoulder * 2
         let lineHeight = (CGFloat(settings.fontSize) * lineHeightMultiple).rounded()
         let textHeight = lineHeight * (CGFloat(settings.lines) + peekLines)
         let height = (band + 6 + textHeight + 12).rounded()
@@ -71,11 +76,20 @@ struct PrompterGeometry: Equatable {
         return PrompterGeometry(frame: CGRect(origin: origin, size: CGSize(width: width, height: height)),
                                 topBand: band, notchWidth: notchWidth, attached: attached)
     }
+
+    /// The black shape's size when tucked into the notch: the real notch, or a notch-sized one.
+    var collapsed: CGSize {
+        let width = (notchWidth > 0 ? notchWidth : Self.virtualNotch.width) + Self.shoulder * 2
+        let height = notchWidth > 0 ? topBand : Self.virtualNotch.height
+        return CGSize(width: min(width, frame.width), height: min(height, frame.height))
+    }
 }
 
 /// What the prompter view draws; published so SwiftUI redraws only when it changes.
 final class PrompterModel: ObservableObject {
     @Published var geometry = PrompterGeometry(frame: .zero, topBand: 30, notchWidth: 0, attached: true)
+    /// Grown out of the notch (true) or tucked into it (false).
+    @Published var open = false
 }
 
 /// Shows and hides the prompter, keeps it placed, and handles dragging and the context menu.
@@ -85,6 +99,7 @@ final class PrompterController: NSObject, NSWindowDelegate {
     private(set) var panel: PrompterPanel?
     private let model = PrompterModel()
     private var settleWork: DispatchWorkItem?
+    private var hideWork: DispatchWorkItem?
     private var placing = false
     private var scrollCarry: CGFloat = 0
     private(set) var isShown = false
@@ -94,33 +109,59 @@ final class PrompterController: NSObject, NSWindowDelegate {
         super.init()
     }
 
+    /// Pinned: starts as the notch and grows out of it. Floating: fades in.
     func appear() {
         let panel = self.panel ?? makePanel()
         layout()
-        if !isShown {
-            isShown = true
+        guard !isShown else { return }
+        isShown = true
+        hideWork?.cancel()
+        let attached = model.geometry.attached
+        if attached {
+            panel.alphaValue = 1
+        } else {
+            model.open = true
             panel.alphaValue = 0
-            panel.orderFrontRegardless()
             NSAnimationContext.runAnimationGroup { context in
                 context.duration = 0.18
                 panel.animator().alphaValue = 1
             }
-            ensureHidden()
         }
+        panel.orderFrontRegardless()
+        if attached {
+            // Let the notch-sized shape draw once, then grow.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.isShown else { return }
+                    self.model.open = true
+                }
+            }
+        }
+        ensureHidden()
     }
 
+    /// Pinned: shrinks back into the notch, then goes. Floating: fades out.
     func disappear() {
         guard isShown, let panel else { return }
         isShown = false
-        NSAnimationContext.runAnimationGroup({ context in
-            context.duration = 0.15
-            panel.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
+        let attached = model.geometry.attached
+        model.open = false
+        let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, !self.isShown else { return }
-                panel.orderOut(nil)
+                NSAnimationContext.runAnimationGroup({ context in
+                    context.duration = attached ? 0.12 : 0.15
+                    panel.animator().alphaValue = 0
+                }, completionHandler: { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, !self.isShown else { return }
+                        panel.orderOut(nil)
+                    }
+                })
             }
-        })
+        }
+        hideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (attached ? 0.36 : 0), execute: work)
     }
 
     private func makePanel() -> PrompterPanel {

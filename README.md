@@ -4,7 +4,7 @@
 
 <p align="center">A teleprompter in your MacBook's notch that follows your voice. Everything runs on your Mac.</p>
 
-Paste your script and press **⌃⌥P**. A black panel grows out of the notch, right under the camera. As you talk, Cue listens, lights up the next words you need to say, and rolls finished lines up. Screenshots, recordings and screen sharing leave it out; you still see it.
+Paste your script and press **⌃⌥P**. The notch grows into a black panel right under the camera, and shrinks back into it when you stop. Macs without a notch, and external displays, get a notch-sized one at the top centre. As you talk, Cue listens, lights up the next words you need to say, and rolls finished lines up. Screenshots, recordings and screen sharing leave it out; you still see it.
 
 - **Local first.** Speech recognition runs on your Mac with Apple's on-device models. Nothing you say leaves it unless you choose a cloud judge.
 - **Follows your voice.** Filler words, small slips and skipped sentences don't throw it off. Numbers work as you'd say them: "2026" matches "twenty twenty six".

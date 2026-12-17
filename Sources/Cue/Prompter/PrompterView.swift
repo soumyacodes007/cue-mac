@@ -1,16 +1,31 @@
 import CueCore
 import SwiftUI
 
-/// The black shape under the notch: square top corners when pinned to the top edge, round when floating.
-struct PrompterShape: Shape {
-    var attached: Bool
-    var radius: CGFloat = 20
+/// The notch, grown: flush with the top edge, flaring into it with concave corners like the
+/// camera housing does, and rounded at the bottom.
+struct NotchShape: Shape {
+    var shoulder: CGFloat
+    var radius: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(shoulder, radius) }
+        set { shoulder = newValue.first; radius = newValue.second }
+    }
 
     func path(in rect: CGRect) -> Path {
-        if !attached { return Path(roundedRect: rect, cornerRadius: radius, style: .continuous) }
-        return UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: radius,
-                                      bottomTrailingRadius: radius, topTrailingRadius: 0, style: .continuous)
-            .path(in: rect)
+        let s = min(shoulder, rect.width / 4, rect.height / 2)
+        let r = min(radius, (rect.width - 2 * s) / 2, rect.height - s)
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        p.addQuadCurve(to: CGPoint(x: rect.minX + s, y: rect.minY + s), control: CGPoint(x: rect.minX + s, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.minX + s, y: rect.maxY - r))
+        p.addQuadCurve(to: CGPoint(x: rect.minX + s + r, y: rect.maxY), control: CGPoint(x: rect.minX + s, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.maxX - s - r, y: rect.maxY))
+        p.addQuadCurve(to: CGPoint(x: rect.maxX - s, y: rect.maxY - r), control: CGPoint(x: rect.maxX - s, y: rect.maxY))
+        p.addLine(to: CGPoint(x: rect.maxX - s, y: rect.minY + s))
+        p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY), control: CGPoint(x: rect.maxX - s, y: rect.minY))
+        p.closeSubpath()
+        return p
     }
 }
 
@@ -20,29 +35,46 @@ struct PrompterView: View {
 
     var body: some View {
         let g = model.geometry
-        let shape = PrompterShape(attached: g.attached)
+        let open = model.open
+        let size = open ? g.frame.size : g.collapsed
+        let shoulder = PrompterGeometry.shoulder
         ZStack(alignment: .top) {
-            shape.fill(Color.black)
-            if !g.attached { shape.stroke(Color.white.opacity(0.09), lineWidth: 1) }
+            if g.attached {
+                NotchShape(shoulder: open ? shoulder : shoulder * 0.7, radius: open ? 24 : 10)
+                    .fill(Color.black)
+                    .frame(width: size.width, height: size.height)
+            } else {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Color.black)
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(Color.white.opacity(0.09), lineWidth: 1))
+                    .padding(.horizontal, shoulder)
+                    .frame(width: size.width, height: size.height)
+            }
             VStack(spacing: 0) {
                 StatusRow(controller: controller, notchWidth: g.notchWidth)
                     .frame(height: g.topBand)
-                content
+                content(shown: open)
                     .padding(.top, 6)
                     .padding(.horizontal, 22)
                     .padding(.bottom, 12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
+            .padding(.horizontal, shoulder)
+            .opacity(open ? 1 : 0)
+            .offset(y: open ? 0 : -6)
+            .animation(open ? .easeOut(duration: 0.22).delay(0.12) : .easeIn(duration: 0.08), value: open)
         }
-        .frame(width: g.frame.width, height: g.frame.height)
+        .frame(width: g.frame.width, height: g.frame.height, alignment: .top)
+        .animation(.spring(response: 0.42, dampingFraction: 0.8), value: open)
         .environment(\.colorScheme, .dark)
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(shown: Bool) -> some View {
         if let script = controller.script {
             ScriptText(session: script, position: script.position, revision: controller.revision,
                        fontSize: controller.settings.fontSize, lines: controller.settings.lines,
-                       highlight: controller.settings.highlightWords)
+                       highlight: controller.settings.highlightWords, shown: shown)
         } else if let checklist = controller.checklist {
             ChecklistPrompt(session: checklist, revision: controller.revision,
                             fontSize: controller.settings.fontSize, lines: controller.settings.lines)
@@ -145,11 +177,36 @@ private struct ScriptText: NSViewRepresentable {
     let fontSize: Double
     let lines: Int
     let highlight: Int
+    /// AppKit views ignore SwiftUI's opacity on some systems, so the text fades itself too.
+    let shown: Bool
 
-    func makeNSView(context: Context) -> ScriptTextView { ScriptTextView() }
+    final class Coordinator { var shown: Bool? }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> ScriptTextView {
+        let view = ScriptTextView()
+        view.alphaValue = shown ? 1 : 0
+        context.coordinator.shown = shown
+        return view
+    }
 
     func updateNSView(_ view: ScriptTextView, context: Context) {
         view.update(session: session, position: position, fontSize: CGFloat(fontSize), lines: lines, highlight: highlight)
+        let coordinator = context.coordinator
+        guard coordinator.shown != shown else { return }
+        coordinator.shown = shown
+        let shown = self.shown
+        // Fade in once the notch has grown enough to hold the text; fade out straight away.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (shown ? 0.12 : 0)) { [weak view] in
+            MainActor.assumeIsolated {
+                guard let view, coordinator.shown == shown else { return }
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = shown ? 0.22 : 0.08
+                    view.animator().alphaValue = shown ? 1 : 0
+                }
+            }
+        }
     }
 }
 

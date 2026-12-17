@@ -122,6 +122,20 @@ enum SelfTest {
         check("checklist ticks", c.checklist?.position == 2, "position \(c.checklist?.position ?? -1)")
         snapshot(c.prompter.panel?.contentView, folder, "prompter-checklist.png")
         c.stop()
+        await wait(0.8)
+        check("tucks back into the notch", c.prompter.panel?.isVisible != true)
+
+        // Grows out of the notch again, captured mid-way and settled (visible in recordings for this).
+        c.settings.hideFromRecordings = false
+        c.start(.script)
+        await wait(0.12)
+        screencapture(folder, "screen-notch-growing.png")
+        await wait(0.8)
+        screencapture(folder, "screen-notch-open.png")
+        check("grows out of the notch", c.prompter.isShown && c.prompter.panel?.isVisible == true)
+        c.stop()
+        c.settings.hideFromRecordings = true
+        await wait(0.6)
 
         // Apple's recognisers on a recording, fed exactly like the microphone.
         if let audio = audioFile {

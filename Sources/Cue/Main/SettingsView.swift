@@ -74,8 +74,8 @@ struct SettingsView: View {
                 .frame(maxWidth: 300)
             }
             Hint(controller.settings.speechEngine == .dictation
-                 ? "Starts instantly and uses the same English model as macOS Dictation, running on this Mac."
-                 : "Apple's newer model for long talks. macOS downloads it once (about a few hundred MB); it then runs on this Mac.")
+                 ? "The older recogniser, forced to run on this Mac. It asks for Speech Recognition permission."
+                 : "Apple's long-form model where this Mac can run it, otherwise the Dictation model; names from your script help it. macOS downloads the model once, then everything runs on this Mac.")
             Row(title: "Microphone") {
                 Picker("", selection: s.microphone) {
                     Text("System default").tag(String?.none)

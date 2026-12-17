@@ -73,6 +73,7 @@ struct MainView: View {
         .background(Theme.canvas)
         .foregroundStyle(Theme.ink)
         .environment(\.colorScheme, .dark)
+        .ignoresSafeArea(.container, edges: .top)   // the header shares the title bar with the window buttons
         .onChange(of: state.tab) { _, tab in
             if tab == .script && controller.settings.mode != .script { controller.settings.mode = .script }
             if tab == .checklist && controller.settings.mode != .checklist { controller.settings.mode = .checklist }
@@ -101,8 +102,7 @@ struct MainView: View {
         }
         .padding(.leading, 80)
         .padding(.trailing, 14)
-        .frame(height: 38)
-        .padding(.top, 1)
+        .frame(height: 30)
     }
 
     private var footer: some View {

@@ -26,7 +26,7 @@ Download `Cue-<version>.dmg` from Releases, open it and drag Cue to Applications
 
 The build isn't notarized yet. On first launch macOS will refuse to open it: go to **System Settings → Privacy & Security** and click **Open Anyway**.
 
-macOS asks for the microphone the first time you press Start, and for speech recognition when you use Apple Dictation.
+macOS asks for the microphone the first time you press Start (and for Speech Recognition only if you pick classic Dictation).
 
 ## Using it
 
@@ -53,8 +53,8 @@ You can change them in **Settings → Shortcuts**. Over the prompter: drag to mo
 
 Two recognisers, both on-device:
 
-- **Apple Dictation** (default). It uses the same English model as macOS Dictation and starts instantly. If the model isn't installed yet, turn on Dictation in System Settings → Keyboard and macOS downloads it.
-- **Apple Speech, long-form**: Apple's newer model for long talks (SpeechAnalyzer). macOS downloads it the first time. If it can't start, Cue falls back to Dictation for that session.
+- **Apple on-device speech** (default): SpeechAnalyzer in macOS 26. It uses Apple's long-form model where the Mac can run it, and otherwise Apple's Dictation model, which also takes names from your script as hints. macOS downloads the model the first time, and it only needs microphone permission.
+- **Apple Dictation, classic**: the older SFSpeechRecognizer, forced to run on the Mac. It also asks for Speech Recognition permission. If on-device speech can't start, Cue falls back to this for that session.
 
 Cue never sends audio to Apple's servers unless you turn on **Settings → Speech → Allow Apple's servers**.
 

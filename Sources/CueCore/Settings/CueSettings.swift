@@ -6,15 +6,15 @@ public enum CueMode: String, Codable, CaseIterable, Sendable {
 
 /// Which on-device recogniser listens.
 public enum SpeechEngineKind: String, Codable, CaseIterable, Sendable {
-    /// The system recogniser used by Dictation, forced to run on this Mac. Proven and quick to start.
+    /// The classic recogniser (SFSpeechRecognizer), forced to run on this Mac. Needs Speech Recognition permission.
     case dictation
-    /// The newer long-form model in macOS 26 (SpeechAnalyzer). Better on long talks; downloads once.
+    /// SpeechAnalyzer (macOS 26): the long-form model where the Mac can run it, else the Dictation model. Downloads once.
     case analyzer
 
     public var title: String {
         switch self {
-        case .dictation: return "Apple Dictation (on this Mac)"
-        case .analyzer: return "Apple Speech, long-form (on this Mac)"
+        case .dictation: return "Apple Dictation, classic (on this Mac)"
+        case .analyzer: return "Apple on-device speech (recommended)"
         }
     }
 }
@@ -119,7 +119,7 @@ public struct CueSettings: Codable, Equatable, Sendable {
     public var hideFromRecordings = true
     public var clickThrough = false
     public var microphone: String?
-    public var speechEngine: SpeechEngineKind = .dictation
+    public var speechEngine: SpeechEngineKind = .analyzer
     /// Local first: speech never goes to Apple's servers unless this is on.
     public var allowServerSpeech = false
 

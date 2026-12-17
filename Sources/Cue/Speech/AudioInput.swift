@@ -18,7 +18,7 @@ enum SpeechError: LocalizedError {
         case .noMicrophone:
             return "No microphone found. Plug one in or pick another in Settings."
         case .notOnDevice:
-            return "English speech recognition isn't on this Mac yet. Turn on Dictation in System Settings → Keyboard so macOS downloads it, or choose Apple Speech in Cue's settings."
+            return "English speech recognition isn't on this Mac yet. Turn on Dictation in System Settings → Keyboard so macOS downloads it, or choose Apple on-device speech in Cue's settings."
         case .unavailable(let message):
             return message
         }

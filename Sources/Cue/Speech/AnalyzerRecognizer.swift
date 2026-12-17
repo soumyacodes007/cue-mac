@@ -36,7 +36,7 @@ final class AnalyzerRecognizer: Recognizer {
             modelName = "DictationTranscriber"
             results = consume(transcriber.results) { (String($0.text.characters), $0.isFinal) }
         } else {
-            throw SpeechError.unavailable("Apple's on-device speech models don't support English on this Mac. Choose Apple Dictation in Settings → Speech.")
+            throw SpeechError.unavailable("Apple's on-device speech models don't support English on this Mac. Choose classic Dictation in Settings → Speech.")
         }
 
         do {

@@ -265,7 +265,7 @@ final class Controller: ObservableObject {
             // The long-form model is new; if it can't start, Dictation can.
             if settings.speechEngine == .analyzer && !(error is SpeechError && isPermissionError(error)) {
                 Log.error("Speech analyzer couldn't start (\(error.localizedDescription)); using Dictation")
-                show(Notice(text: "Apple Speech couldn't start, so Cue is using Apple Dictation for now. \(error.localizedDescription)", kind: .warning))
+                show(Notice(text: "Apple's on-device speech couldn't start, so Cue is using classic Dictation for now. \(error.localizedDescription)", kind: .warning))
                 let fallback = makeRecognizer(.dictation)
                 do {
                     try audio.start(deviceUID: settings.microphone)

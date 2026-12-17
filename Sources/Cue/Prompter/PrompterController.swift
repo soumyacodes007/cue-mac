@@ -295,15 +295,15 @@ final class PrompterContainerView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
-        MainActor.assumeIsolated { controller?.dragStarted(event) }
+        controller?.dragStarted(event)
     }
 
     override func scrollWheel(with event: NSEvent) {
-        MainActor.assumeIsolated { controller?.scrolled(event) }
+        controller?.scrolled(event)
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
-        MainActor.assumeIsolated { controller?.contextMenu() }
+        controller?.contextMenu()
     }
 }
 

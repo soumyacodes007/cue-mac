@@ -73,7 +73,6 @@ struct MainView: View {
         .background(Theme.canvas)
         .foregroundStyle(Theme.ink)
         .environment(\.colorScheme, .dark)
-        .onAppear { state.tab = controller.settings.mode == .checklist ? .checklist : .script }
         .onChange(of: state.tab) { _, tab in
             if tab == .script && controller.settings.mode != .script { controller.settings.mode = .script }
             if tab == .checklist && controller.settings.mode != .checklist { controller.settings.mode = .checklist }

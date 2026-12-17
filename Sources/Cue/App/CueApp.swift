@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.mainMenu = makeMainMenu()
         makeStatusItem()
         controller.launched()
+        MainState.shared.tab = controller.settings.mode == .checklist ? .checklist : .script
         MainWindow.shared.show()
     }
 

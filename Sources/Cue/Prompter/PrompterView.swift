@@ -99,7 +99,9 @@ private struct StatusRow: View {
                     .transition(.opacity)
             }
             Spacer(minLength: notchWidth > 0 ? notchWidth + 24 : 16)
-            if controller.settings.showPace, !controller.paceText.isEmpty {
+            if controller.state == .finished {
+                EmptyView()   // "0:00 left" says nothing at the end
+            } else if controller.settings.showPace, !controller.paceText.isEmpty {
                 Text(paceText).foregroundStyle(Theme.tertiary).lineLimit(1)
             } else if !controller.progressText.isEmpty {
                 Text(controller.progressText).foregroundStyle(Theme.tertiary).lineLimit(1)

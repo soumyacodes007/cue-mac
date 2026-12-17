@@ -131,7 +131,10 @@ struct SettingsView: View {
                 testRow
             }
         }
-        .onChange(of: apiKey) { _, _ in testResult = nil }
+        .onChange(of: apiKey) { _, key in
+            testResult = nil
+            _ = Keychain.save(key)   // kept as typed, so closing the window or quitting can't lose it
+        }
     }
 
     private var testRow: some View {

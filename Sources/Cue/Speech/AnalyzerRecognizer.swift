@@ -45,7 +45,11 @@ final class AnalyzerRecognizer: Recognizer {
         } else {
             throw SpeechError.unavailable("Apple's on-device speech models don't support English on this Mac. Choose classic Dictation in Settings → Speech.")
         }
-        try checkCancelled()
+        if cancelled {
+            results?.cancel()
+            results = nil
+            throw CancellationError()
+        }
 
         do {
             if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {

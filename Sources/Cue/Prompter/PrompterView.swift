@@ -108,7 +108,8 @@ private struct StatusRow: View {
             } else if !controller.progressText.isEmpty {
                 Text(controller.progressText).foregroundStyle(Theme.tertiary).lineLimit(1)
             }
-            PrivacyLight(hidden: controller.settings.hideFromRecordings, clickThrough: controller.settings.clickThrough)
+            PrivacyLight(hidden: controller.settings.hideFromRecordings, clickThrough: controller.settings.clickThrough,
+                         key: controller.settings.shortcut(.toggleHidden)?.label)
         }
         .font(.system(size: 11, weight: .medium))
         .monospacedDigit()
@@ -166,6 +167,7 @@ private struct MicLight: View {
 private struct PrivacyLight: View {
     var hidden: Bool
     var clickThrough: Bool
+    var key: String?
 
     var body: some View {
         HStack(spacing: 5) {
@@ -180,7 +182,8 @@ private struct PrivacyLight: View {
                 Text("In recordings").foregroundStyle(Theme.ink.opacity(0.85))
             }
         }
-        .help(hidden ? "Hidden from screenshots, recordings and screen sharing (⌃⌥H)" : "Visible in recordings (⌃⌥H to hide)")
+        .help(hidden ? "Hidden from screenshots, recordings and screen sharing" + (key.map { " (\($0))" } ?? "")
+                     : "Visible in recordings" + (key.map { " (\($0) to hide)" } ?? ""))
     }
 }
 

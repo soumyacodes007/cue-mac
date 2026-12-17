@@ -533,7 +533,10 @@ final class Controller: ObservableObject {
 
     func show(_ notice: Notice) { self.notice = notice }
 
-    func dismissNotice() { notice = nil }
+    func dismissNotice() {
+        notice = nil
+        listenFailed = false   // nothing left to "see in Cue"; the prompter says Paused instead
+    }
 
     func open(_ fix: Notice.Fix) {
         let pane: String

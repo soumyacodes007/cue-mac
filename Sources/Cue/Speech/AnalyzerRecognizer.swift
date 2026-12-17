@@ -41,9 +41,20 @@ final class AnalyzerRecognizer: Recognizer {
 
         do {
             if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
-                onStatus?("Downloading Apple's English speech model…")
+                // First use only: macOS fetches the model once. Short text: it sits beside the notch.
+                onStatus?("Speech model…")
                 Log.info("Installing speech assets for \(modelName)")
+                let progress = request.progress
+                let ticker = Task { @MainActor [weak self] in
+                    while !Task.isCancelled {
+                        let percent = Int((progress.fractionCompleted * 100).rounded())
+                        self?.onStatus?("Speech model \(min(max(percent, 0), 99))%")
+                        try? await Task.sleep(nanoseconds: 400_000_000)
+                    }
+                }
+                defer { ticker.cancel() }
                 try await request.downloadAndInstall()
+                onStatus?("Getting ready…")
             }
             guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else {
                 throw SpeechError.unavailable("Apple's speech model has no audio format it can use.")

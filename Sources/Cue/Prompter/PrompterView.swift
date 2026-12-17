@@ -40,7 +40,7 @@ struct PrompterView: View {
         let shoulder = PrompterGeometry.shoulder
         ZStack(alignment: .top) {
             if g.attached {
-                NotchShape(shoulder: open ? shoulder : shoulder * 0.7, radius: open ? 24 : 10)
+                NotchShape(shoulder: open ? shoulder : PrompterGeometry.collapsedShoulder, radius: open ? 24 : 10)
                     .fill(Color.black)
                     .frame(width: size.width, height: size.height)
             } else {
@@ -100,7 +100,7 @@ private struct StatusRow: View {
             }
             Spacer(minLength: notchWidth > 0 ? notchWidth + 24 : 16)
             if controller.settings.showPace, !controller.paceText.isEmpty {
-                Text(controller.paceText).foregroundStyle(Theme.tertiary).lineLimit(1)
+                Text(paceText).foregroundStyle(Theme.tertiary).lineLimit(1)
             } else if !controller.progressText.isEmpty {
                 Text(controller.progressText).foregroundStyle(Theme.tertiary).lineLimit(1)
             }
@@ -112,11 +112,21 @@ private struct StatusRow: View {
         .animation(.easeOut(duration: 0.2), value: controller.judgeFlash)
     }
 
+    /// Beside a real notch each side has room for about 20 characters, so drop the words per minute there.
+    private var paceText: String {
+        let text = controller.paceText
+        guard notchWidth > 0, let dot = text.range(of: " · ") else { return text }
+        return String(text[dot.upperBound...])
+    }
+
     private var statusText: String {
         switch controller.state {
         case .preparing: return controller.preparingText
         case .listening: return "Listening"
-        case .paused: return controller.notice?.kind == .warning ? "Can't listen · see Cue" : "Paused"
+        case .paused:
+            if controller.notice?.kind == .warning { return "Can't listen · see Cue" }
+            if let key = controller.startPauseLabel { return "Paused · \(key) resumes" }
+            return "Paused"
         case .finished: return "Done"
         case .stopped: return ""
         }

@@ -54,6 +54,7 @@ final class Controller: ObservableObject {
     private var listenAttempt = 0
     private var observers: [NSObjectProtocol] = []
     private var activity: NSObjectProtocol?
+    private var tuckWork: DispatchWorkItem?
     /// Self-test only: listen to text handed in by the test instead of the microphone.
     var simulated = false
 
@@ -63,7 +64,14 @@ final class Controller: ObservableObject {
     var isListening: Bool { state == .listening }
 
     private init() {
-        settings = SettingsStore(url: Paths.settings).load()
+        let firstRun = !FileManager.default.fileExists(atPath: Paths.settings.path)
+        var loaded = SettingsStore(url: Paths.settings).load()
+        if firstRun {
+            // Something to press Start on right away, which explains Cue as you read it.
+            loaded.script = Self.sampleScript
+            loaded.checklist = Self.sampleChecklist
+        }
+        settings = loaded
         audio.onLevel = { [weak self] level in self?.levelChanged(level) }
         audio.onInterrupted = { [weak self] in self?.microphoneInterrupted() }
     }
@@ -80,8 +88,44 @@ final class Controller: ObservableObject {
             ProcessInfo.processInfo.endActivity(activity)
             self.activity = nil
         }
+        // At the last word: show "Done" for a moment, then tuck back into the notch.
+        tuckWork?.cancel()
+        tuckWork = nil
+        if state == .finished {
+            let work = DispatchWorkItem { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.state == .finished else { return }
+                    Log.info("Finished: tucking the prompter away")
+                    self.stop()
+                }
+            }
+            tuckWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
+        }
         Log.info("State: \(state)")
     }
+
+    /// The start/pause shortcut as shown to people, e.g. "⌃⌥P".
+    var startPauseLabel: String? { settings.shortcut(.startPause)?.label }
+
+    static let sampleScript = """
+    Hi, this is Cue, a teleprompter that lives in the notch. Read this out loud at your normal pace. \
+    As you speak, the words you have said fade, and the next few light up, so you never lose your place.
+
+    If you skip a line or go off script for a moment, Cue finds you again. \
+    [Try pausing with ⌃⌥P, then press it again to carry on.]
+
+    Nobody else can see this. Screen recordings, screenshots and video calls leave it out. \
+    When you are done, paste your own script into Cue and press Start.
+    """
+
+    static let sampleChecklist = """
+    Introduce yourself
+    The problem we solve
+    Show the demo
+    Pricing and plans
+    Next steps
+    """
 
     // MARK: Launch
 

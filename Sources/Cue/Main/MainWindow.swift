@@ -111,6 +111,14 @@ struct MainView: View {
                 .buttonStyle(GhostButtonStyle())
             Text(summary).font(.system(size: 12)).foregroundStyle(Theme.tertiary).monospacedDigit()
             Spacer()
+            if !controller.isPresenting, let key = controller.startPauseLabel {
+                // So the shortcut is found before the presentation, not during it.
+                Text("\(key) from any app")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.tertiary)
+                    .lineLimit(1)
+                    .help("\(key) starts and pauses Cue from any app, even while you share your screen.")
+            }
             if controller.isPresenting {
                 Text(controller.progressText).font(.system(size: 12)).foregroundStyle(Theme.secondary).monospacedDigit()
                 Button("Stop") { controller.stop() }.buttonStyle(SecondaryButtonStyle())

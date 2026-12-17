@@ -77,11 +77,15 @@ struct PrompterGeometry: Equatable {
                                 topBand: band, notchWidth: notchWidth, attached: attached)
     }
 
-    /// The black shape's size when tucked into the notch: the real notch, or a notch-sized one.
+    /// Concave corner size while tucked in: small, like the real notch's.
+    static let collapsedShoulder: CGFloat = 6
+
+    /// The black shape's size when tucked into the notch: its body exactly the real notch (so nothing
+    /// peeks out around the camera), or a notch-sized one on displays without.
     var collapsed: CGSize {
-        let width = (notchWidth > 0 ? notchWidth : Self.virtualNotch.width) + Self.shoulder * 2
-        let height = notchWidth > 0 ? topBand : Self.virtualNotch.height
-        return CGSize(width: min(width, frame.width), height: min(height, frame.height))
+        let body = notchWidth > 0 ? notchWidth : Self.virtualNotch.width
+        let height = notchWidth > 0 ? topBand : min(Self.virtualNotch.height, topBand)
+        return CGSize(width: min(body + Self.collapsedShoulder * 2, frame.width), height: min(height, frame.height))
     }
 }
 

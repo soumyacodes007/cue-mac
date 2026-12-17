@@ -1,0 +1,16 @@
+Opening Cue the first time
+
+Cue isn't notarized by Apple yet, so macOS asks once before it opens.
+
+1. Drag Cue into Applications, then open it from there.
+2. If macOS says it can't verify Cue, click Done.
+3. Open System Settings > Privacy & Security, scroll down,
+   click "Open Anyway" next to Cue, and confirm.
+
+From then on Cue opens like any other app.
+It needs macOS 26 on a Mac with Apple silicon.
+
+Using Cue
+- Paste a script and press Start (or Control-Option-P from any app).
+- The notch grows into your prompter and follows your voice.
+- Screenshots, recordings and screen sharing can't see it.

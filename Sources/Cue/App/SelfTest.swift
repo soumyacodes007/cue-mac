@@ -56,6 +56,11 @@ enum SelfTest {
     private static func steps(_ folder: URL) async {
         let c = Controller.shared
         c.simulated = true
+        check("first launch has a sample to try",
+              c.settings.script == Controller.sampleScript && c.settings.checklist == Controller.sampleChecklist)
+        MainWindow.shared.show(tab: .script)
+        await wait(1)
+        snapshot(MainWindow.shared.window?.contentView, folder, "main-first-launch.png")
         var s = c.settings
         s.script = script
         s.checklist = "Who it's for\nHide it from screen recordings\nPricing and plans\nQuestions"
@@ -133,8 +138,33 @@ enum SelfTest {
         await wait(0.8)
         screencapture(folder, "screen-notch-open.png")
         check("grows out of the notch", c.prompter.isShown && c.prompter.panel?.isVisible == true)
+
+        // Paused shows how to carry on.
+        c.pause()
+        await wait(0.4)
+        snapshot(c.prompter.panel?.contentView, folder, "prompter-paused.png")
         c.stop()
         c.settings.hideFromRecordings = true
+        await wait(0.6)
+
+        // The first-launch sample, read to the end: "Done", then it tucks itself away.
+        c.settings.script = Controller.sampleScript
+        c.start(.script)
+        await wait(0.6)
+        let spoken = Controller.sampleScript
+            .replacingOccurrences(of: "\\[[^\\]]*\\]", with: " ", options: .regularExpression)
+            .split(whereSeparator: { ".\n".contains($0) })
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        for sentence in spoken {
+            c.simulateHeard(sentence.lowercased(), final: true)
+            await wait(0.15)
+        }
+        await wait(0.5)
+        check("sample script reads to the end", c.state == .finished, "state \(c.state), progress \(c.progressText)")
+        snapshot(c.prompter.panel?.contentView, folder, "prompter-done.png")
+        await wait(3.5)
+        check("tucks away after Done", !c.prompter.isShown && c.state == .stopped)
         await wait(0.6)
 
         // Apple's recognisers on a recording, fed exactly like the microphone.

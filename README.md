@@ -22,7 +22,7 @@ Paste your script and press **⌃⌥P**. The notch grows into a black panel righ
 
 ## Install
 
-Download `Cue-<version>.dmg` from Releases, open it and drag Cue to Applications.
+Download `Cue-<version>.dmg` from Releases (or the **Cue-dmg** artifact of the latest CI run), open it and drag Cue to Applications.
 
 The build isn't notarized yet. On first launch macOS will refuse to open it: go to **System Settings → Privacy & Security** and click **Open Anyway**.
 
@@ -30,9 +30,9 @@ macOS asks for the microphone the first time you press Start (and for Speech Rec
 
 ## Using it
 
-1. Paste your script into the **Script** tab, or click **Import…**.
+1. Paste your script into the **Script** tab, or click **Import…**. On first launch there is a short sample script that explains Cue as you read it.
 2. Press **Start** or **⌃⌥P** from anywhere.
-3. Read. The next few words are bright white, words you've read go dim, and the faded line at the bottom shows more is coming.
+3. Read. The next few words are bright white, words you've read go dim, and the faded line at the bottom shows more is coming. At the last word the notch shows Done and tucks itself away.
 
 Put stage directions in `[square brackets]`, for example `[show the demo]`. Cue shows them in italics and doesn't wait for you to say them.
 

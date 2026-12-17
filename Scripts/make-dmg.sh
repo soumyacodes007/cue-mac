@@ -12,6 +12,8 @@ trap 'rm -rf "$STAGE"' EXIT
 
 cp -R build/Cue.app "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
+# Until the app is notarized, say how to get past Gatekeeper the first time.
+if [[ -z "${NOTARY_PROFILE:-}" ]]; then cp Resources/Open-the-first-time.txt "$STAGE/Open the first time.txt"; fi
 rm -f "$DMG"
 hdiutil create -volname Cue -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
 

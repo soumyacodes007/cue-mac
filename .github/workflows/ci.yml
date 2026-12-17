@@ -49,10 +49,19 @@ jobs:
           retention-days: 14
 
       - name: Package
-        run: ditto -c -k --keepParent build/Cue.app build/Cue-mac.zip
+        run: |
+          ditto -c -k --keepParent build/Cue.app build/Cue-mac.zip
+          ./Scripts/make-dmg.sh
+          cp build/Cue-*.dmg build/Cue.dmg
 
       - uses: actions/upload-artifact@v4
         with:
           name: Cue-mac
           path: build/Cue-mac.zip
           retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Cue-dmg
+          path: build/Cue.dmg
+          retention-days: 30

@@ -29,6 +29,25 @@ jobs:
       - name: Build app
         run: ./Scripts/build-app.sh
 
+
+      - name: Self-test the app (UI, following, capture hiding, on-device speech)
+        id: selftest
+        continue-on-error: true
+        run: |
+          say -o speech.aiff "Today I want to show you a teleprompter that follows your voice. It highlights the next words you need to say. When you skip a sentence it catches up on its own. We launched it in 2026 with 42 people, and it runs entirely on your Mac."
+          mkdir -p selftest
+          build/Cue.app/Contents/MacOS/Cue --selftest "$PWD/selftest" --audio "$PWD/speech.aiff" &
+          PID=$!
+          ( sleep 420; kill -9 $PID 2>/dev/null ) &
+          wait $PID
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest
+          path: selftest
+          retention-days: 14
+
       - name: Package
         run: ditto -c -k --keepParent build/Cue.app build/Cue-mac.zip
 

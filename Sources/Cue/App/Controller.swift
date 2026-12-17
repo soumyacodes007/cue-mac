@@ -22,8 +22,11 @@ final class Controller: ObservableObject {
     @Published var settings: CueSettings {
         didSet { if settings != oldValue { settingsChanged(from: oldValue) } }
     }
-    @Published private(set) var state: State = .stopped
-    @Published private(set) var level: Float = 0
+    @Published private(set) var state: State = .stopped {
+        didSet { if state != oldValue { stateChanged() } }
+    }
+    /// The mic level lives in its own object so only the light redraws as it changes.
+    let meter = MeterModel()
     @Published private(set) var notice: Notice?
     @Published private(set) var preparingText = "Getting ready…"
     @Published private(set) var paceText = ""
@@ -50,6 +53,9 @@ final class Controller: ObservableObject {
     private var lastLevelAt: TimeInterval = 0
     private var listenAttempt = 0
     private var observers: [NSObjectProtocol] = []
+    private var activity: NSObjectProtocol?
+    /// Self-test only: listen to text handed in by the test instead of the microphone.
+    var simulated = false
 
     private(set) lazy var prompter = PrompterController(controller: self)
 
@@ -60,6 +66,21 @@ final class Controller: ObservableObject {
         settings = SettingsStore(url: Paths.settings).load()
         audio.onLevel = { [weak self] level in self?.levelChanged(level) }
         audio.onInterrupted = { [weak self] in self?.microphoneInterrupted() }
+    }
+
+    /// While listening, keep the display awake (you're talking, not touching the Mac) and keep
+    /// App Nap from slowing the prompter down.
+    private func stateChanged() {
+        let busy = state == .listening || state == .preparing
+        if busy, activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(
+                options: [.userInitiated, .idleDisplaySleepDisabled, .latencyCritical],
+                reason: "Following a presentation")
+        } else if !busy, let activity {
+            ProcessInfo.processInfo.endActivity(activity)
+            self.activity = nil
+        }
+        Log.info("State: \(state)")
     }
 
     // MARK: Launch
@@ -147,6 +168,7 @@ final class Controller: ObservableObject {
         let attempt = listenAttempt
         state = .preparing
         preparingText = "Getting ready…"
+        if simulated { state = .listening; return }
         Task { await beginListening(attempt: attempt) }
     }
 
@@ -295,6 +317,8 @@ final class Controller: ObservableObject {
         return recognizer
     }
 
+    fileprivate func heardForTest(_ text: String, final: Bool) { heard(text, final: final) }
+
     private func heard(_ text: String, final: Bool) {
         guard state == .listening else { return }
         if let script {
@@ -313,7 +337,7 @@ final class Controller: ObservableObject {
         script?.endUtterance()
         checklist?.endUtterance()
         pace.reset()
-        level = 0
+        meter.level = 0
     }
 
     private func failListening(_ error: Error, fix: Notice.Fix?) {
@@ -363,7 +387,7 @@ final class Controller: ObservableObject {
         guard value == 0 || (now - lastLevelAt > 0.066 && abs(value - lastLevelSent) >= 0.06) else { return }
         lastLevelAt = now
         lastLevelSent = value
-        level = value
+        meter.level = value
     }
 
     /// Unusual words from the script help Dictation recognise names and jargon.
@@ -511,4 +535,14 @@ final class Controller: ObservableObject {
         case .toggleClickThrough: toggleClickThrough()
         }
     }
+}
+
+/// The microphone level, about fifteen times a second while listening.
+final class MeterModel: ObservableObject {
+    @Published var level: Float = 0
+}
+
+extension Controller {
+    /// Self-test only: hands text to the session as if the recogniser had heard it.
+    func simulateHeard(_ text: String, final: Bool) { heardForTest(text, final: final) }
 }

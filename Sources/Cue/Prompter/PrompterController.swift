@@ -82,10 +82,11 @@ final class PrompterModel: ObservableObject {
 @MainActor
 final class PrompterController: NSObject, NSWindowDelegate {
     private unowned let controller: Controller
-    private var panel: PrompterPanel?
+    private(set) var panel: PrompterPanel?
     private let model = PrompterModel()
     private var settleWork: DispatchWorkItem?
     private var placing = false
+    private var scrollCarry: CGFloat = 0
     private(set) var isShown = false
 
     init(controller: Controller) {
@@ -128,6 +129,7 @@ final class PrompterController: NSObject, NSWindowDelegate {
         container.controller = self
         let host = PassthroughHostingView(rootView: PrompterView(controller: controller, model: model))
         host.translatesAutoresizingMaskIntoConstraints = false
+        host.sizingOptions = []   // the controller sizes the panel, not SwiftUI
         container.addSubview(host)
         NSLayoutConstraint.activate([
             host.leadingAnchor.constraint(equalTo: container.leadingAnchor),
@@ -199,9 +201,14 @@ final class PrompterController: NSObject, NSWindowDelegate {
     }
 
     func scrolled(_ event: NSEvent) {
-        let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / 12 : event.scrollingDeltaY
-        let words = Int(delta.rounded())
-        if words != 0 { controller.nudge(-words) }
+        if event.phase == .began { scrollCarry = 0 }
+        // Trackpads send many small deltas: carry the remainder so slow scrolls still move.
+        let unit: CGFloat = event.hasPreciseScrollingDeltas ? 14 : 1
+        scrollCarry += event.scrollingDeltaY
+        let words = Int((scrollCarry / unit).rounded(.towardZero))
+        guard words != 0 else { return }
+        scrollCarry -= CGFloat(words) * unit
+        controller.nudge(-words)
     }
 
     func windowDidMove(_ notification: Notification) {

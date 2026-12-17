@@ -57,7 +57,7 @@ private struct StatusRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            MicLight(state: controller.state, level: controller.level)
+            MicLight(state: controller.state, meter: controller.meter)
             Text(statusText)
                 .foregroundStyle(controller.state == .listening ? Theme.secondary : Theme.ink.opacity(0.85))
                 .lineLimit(1)
@@ -84,7 +84,7 @@ private struct StatusRow: View {
         switch controller.state {
         case .preparing: return controller.preparingText
         case .listening: return "Listening"
-        case .paused: return "Paused"
+        case .paused: return controller.notice?.kind == .warning ? "Can't listen · see Cue" : "Paused"
         case .finished: return "Done"
         case .stopped: return ""
         }
@@ -94,7 +94,8 @@ private struct StatusRow: View {
 /// A dot that breathes with your voice while listening, a ring while paused.
 private struct MicLight: View {
     var state: Controller.State
-    var level: Float
+    @ObservedObject var meter: MeterModel
+    private var level: Float { meter.level }
 
     var body: some View {
         ZStack {

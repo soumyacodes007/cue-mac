@@ -17,7 +17,7 @@ final class MainState: ObservableObject {
 @MainActor
 final class MainWindow: NSObject, NSWindowDelegate {
     static let shared = MainWindow()
-    private var window: NSWindow?
+    private(set) var window: NSWindow?
 
     func show(tab: MainTab? = nil) {
         if let tab { MainState.shared.tab = tab }
@@ -148,8 +148,19 @@ struct MainView: View {
             let count = ChecklistParser.parse(controller.settings.checklist).count
             return count == 0 ? "" : "\(count) point\(count == 1 ? "" : "s")"
         }
-        let words = ScriptSession(script: controller.settings.script).follower.spokenWords
-        return ScriptImporter.summary(words: words)
+        return Self.scriptSummary(controller.settings.script)
+    }
+
+    private static var cachedScript = ""
+    private static var cachedSummary = ""
+
+    /// The footer redraws while presenting, so the count is only redone when the script changes.
+    private static func scriptSummary(_ script: String) -> String {
+        if script != cachedScript {
+            cachedScript = script
+            cachedSummary = ScriptImporter.summary(words: ScriptSession(script: script).follower.spokenWords)
+        }
+        return cachedSummary
     }
 
     private func importFile(into mode: CueMode) {

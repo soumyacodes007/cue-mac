@@ -21,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // One Cue at a time: a second launch brings the first one forward.
-        if let id = Bundle.main.bundleIdentifier,
+        if SelfTest.folder == nil, let id = Bundle.main.bundleIdentifier,
            let other = NSRunningApplication.runningApplications(withBundleIdentifier: id)
                .first(where: { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }) {
             other.activate()
@@ -33,7 +33,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         makeStatusItem()
         controller.launched()
         MainState.shared.tab = controller.settings.mode == .checklist ? .checklist : .script
-        MainWindow.shared.show()
+        if let folder = SelfTest.folder {
+            SelfTest.run(into: folder)
+        } else {
+            MainWindow.shared.show()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }

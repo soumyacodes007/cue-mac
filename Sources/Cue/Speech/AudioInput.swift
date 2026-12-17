@@ -18,7 +18,7 @@ enum SpeechError: LocalizedError {
         case .noMicrophone:
             return "No microphone found. Plug one in or pick another in Settings."
         case .notOnDevice:
-            return "English speech recognition isn't on this Mac yet. Turn on Dictation in System Settings → Keyboard so macOS downloads it, or choose Apple on-device speech in Cue's settings."
+            return "English speech recognition isn't on this Mac yet. Turn on Dictation in System Settings → Keyboard so macOS downloads it, then press Start again."
         case .unavailable(let message):
             return message
         }
@@ -26,13 +26,26 @@ enum SpeechError: LocalizedError {
 }
 
 /// Hands audio from the realtime tap thread to whoever is listening, without blocking on the main thread.
+/// Each recogniser clears only its own consumer, so one that was abandoned while starting can't cut
+/// off the one that replaced it.
 final class BufferSink: @unchecked Sendable {
     private let lock = NSLock()
     private var consumer: ((AVAudioPCMBuffer) -> Void)?
+    private var owner: ObjectIdentifier?
 
-    func set(_ consumer: ((AVAudioPCMBuffer) -> Void)?) {
+    func set(_ consumer: ((AVAudioPCMBuffer) -> Void)?, owner: AnyObject? = nil) {
         lock.lock()
         self.consumer = consumer
+        self.owner = owner.map(ObjectIdentifier.init)
+        lock.unlock()
+    }
+
+    func clear(owner: AnyObject) {
+        lock.lock()
+        if self.owner == ObjectIdentifier(owner) {
+            consumer = nil
+            self.owner = nil
+        }
         lock.unlock()
     }
 

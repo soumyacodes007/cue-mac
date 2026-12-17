@@ -146,19 +146,20 @@ final class PrompterController: NSObject, NSWindowDelegate {
 
     /// Pinned: shrinks back into the notch, then goes. Floating: fades out.
     func disappear() {
-        guard isShown, let panel else { return }
+        guard isShown, panel != nil else { return }
         isShown = false
         let attached = model.geometry.attached
         model.open = false
+        // Always act on the current window: ⌃⌥H during the tuck can swap it for a fresh one.
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, !self.isShown else { return }
+                guard let self, !self.isShown, let panel = self.panel else { return }
                 NSAnimationContext.runAnimationGroup({ context in
                     context.duration = attached ? 0.12 : 0.15
                     panel.animator().alphaValue = 0
                 }, completionHandler: { [weak self] in
                     MainActor.assumeIsolated {
-                        guard let self, !self.isShown else { return }
+                        guard let self, !self.isShown, let panel = self.panel else { return }
                         panel.orderOut(nil)
                     }
                 })
@@ -230,7 +231,8 @@ final class PrompterController: NSObject, NSWindowDelegate {
                 fresh.delegate = self
                 fresh.sharingType = .none
                 fresh.ignoresMouseEvents = old.ignoresMouseEvents
-                fresh.alphaValue = old.alphaValue
+                // The old window may be mid-fade: give the new one where that fade was heading.
+                fresh.alphaValue = self.isShown ? 1 : old.alphaValue
                 fresh.setFrame(old.frame, display: true)
                 fresh.orderFrontRegardless()
                 old.orderOut(nil)
@@ -290,7 +292,13 @@ final class PrompterController: NSObject, NSWindowDelegate {
     func contextMenu() -> NSMenu {
         let menu = NSMenu()
         let state = controller.state
-        let primary = state == .listening ? "Pause" : (state == .paused || state == .preparing ? "Resume" : "Start again")
+        let primary: String
+        switch state {
+        case .listening: primary = "Pause"
+        case .paused: primary = "Resume"
+        case .preparing: primary = "Cancel"
+        case .stopped, .finished: primary = "Start again"
+        }
         menu.addItem(item(primary) { $0.primaryAction() })
         menu.addItem(item("Restart from the top") { $0.restart() })
         menu.addItem(item(controller.mode == .script ? "Previous sentence" : "Bring back a point") { $0.back() })

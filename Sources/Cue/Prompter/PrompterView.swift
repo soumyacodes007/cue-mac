@@ -77,7 +77,9 @@ struct PrompterView: View {
                        highlight: controller.settings.highlightWords, shown: shown)
         } else if let checklist = controller.checklist {
             ChecklistPrompt(session: checklist, revision: controller.revision,
-                            fontSize: controller.settings.fontSize, lines: controller.settings.lines)
+                            fontSize: controller.settings.fontSize, lines: controller.settings.lines,
+                            restartKey: controller.settings.shortcut(.restart)?.label,
+                            backKey: controller.settings.shortcut(.back)?.label)
         }
     }
 }
@@ -126,7 +128,7 @@ private struct StatusRow: View {
         case .preparing: return controller.preparingText
         case .listening: return "Listening"
         case .paused:
-            if controller.notice?.kind == .warning { return "Can't listen · see Cue" }
+            if controller.listenFailed { return "Can't listen · see Cue" }
             if let key = controller.startPauseLabel { return "Paused · \(key) resumes" }
             return "Paused"
         case .finished: return "Done"
@@ -227,6 +229,15 @@ private struct ChecklistPrompt: View {
     let revision: Int
     let fontSize: Double
     let lines: Int
+    let restartKey: String?
+    let backKey: String?
+
+    /// How to carry on from the end, with the shortcuts as they are set now.
+    private var endHint: String {
+        [restartKey.map { "\($0) to start over" }, backKey.map { "\($0) to bring one back" }]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
 
     var body: some View {
         let position = session.position
@@ -256,7 +267,7 @@ private struct ChecklistPrompt: View {
                 Text("All \(items.count) points covered")
                     .font(.system(size: CGFloat(fontSize), weight: .semibold))
                     .foregroundStyle(Color.white)
-                Text("⌃⌥R to start over · ⌃⌥← to bring one back")
+                Text(endHint)
                     .font(.system(size: CGFloat(fontSize) * 0.55, weight: .medium))
                     .foregroundStyle(Theme.tertiary)
             }

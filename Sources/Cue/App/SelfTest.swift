@@ -74,6 +74,7 @@ enum SelfTest {
         MainWindow.shared.show(tab: .settings)
         await wait(0.8)
         snapshot(MainWindow.shared.window?.contentView, folder, "main-settings.png")
+        screencapture(folder, "screen-settings.png")   // the window snapshot can't draw every control
         MainWindow.shared.show(tab: .script)
 
         // Script mode from simulated speech.
@@ -204,6 +205,17 @@ enum SelfTest {
         }
         var failure: String?
         recognizer.onFailure = { failure = $0 }
+
+        // Cancel, then Start again: a recogniser abandoned mid-start must leave the new one's audio alone.
+        var abandoned: Task<Void, Never>?
+        if engine == .analyzer {
+            let stale = AnalyzerRecognizer()
+            stale.onPartial = { _ in results["\(name) stale heard"] = "yes" }
+            abandoned = Task { @MainActor in _ = try? await stale.start(audio: audio) }
+            await wait(0.05)
+            stale.stop()
+        }
+
         let started = Date()
         do {
             try await withTimeout(120) { try await recognizer.start(audio: audio) }
@@ -211,6 +223,7 @@ enum SelfTest {
             check(name, false, "didn't start: \(error.localizedDescription)")
             return
         }
+        await abandoned?.value
         let setup = Date().timeIntervalSince(started)
         if let analyzer = recognizer as? AnalyzerRecognizer { results["\(name) model"] = analyzer.modelName }
         do {

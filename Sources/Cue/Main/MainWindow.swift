@@ -120,7 +120,9 @@ struct MainView: View {
                     .help("\(key) starts and pauses Cue from any app, even while you share your screen.")
             }
             if controller.isPresenting {
-                Text(controller.progressText).font(.system(size: 12)).foregroundStyle(Theme.secondary).monospacedDigit()
+                // While getting ready (the first run downloads the speech model) show that, not "0% read".
+                Text(controller.state == .preparing ? controller.preparingText : controller.progressText)
+                    .font(.system(size: 12)).foregroundStyle(Theme.secondary).monospacedDigit()
                 Button("Stop") { controller.stop() }.buttonStyle(SecondaryButtonStyle())
             }
             Button(primaryTitle) { primary() }
@@ -132,7 +134,13 @@ struct MainView: View {
         .padding(.vertical, 14)
     }
 
+    private var tabMode: CueMode { state.tab == .checklist ? .checklist : .script }
+
     private var primaryTitle: String {
+        // Presenting the other mode: the button starts this tab's, so say so.
+        if controller.isPresenting && controller.mode != tabMode {
+            return tabMode == .checklist ? "Present Checklist" : "Present Script"
+        }
         switch controller.state {
         case .stopped: return "Start"
         case .preparing: return "Cancel"
@@ -143,7 +151,7 @@ struct MainView: View {
     }
 
     private func primary() {
-        let mode: CueMode = state.tab == .checklist ? .checklist : .script
+        let mode = tabMode
         if controller.isPresenting && controller.mode != mode {
             controller.start(mode)
         } else if controller.state == .stopped || controller.state == .finished {

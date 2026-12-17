@@ -124,6 +124,8 @@ struct SettingsView: View {
                         .textFieldStyle(.roundedBorder)
                         .frame(maxWidth: 300)
                         .onSubmit(saveKey)
+                        // Pasted without pressing Return: keep it when leaving Settings too.
+                        .onDisappear { if apiKey != Keychain.read() { saveKey() } }
                 }
                 Hint("What you say about each point is sent to this service. Pick a fast model without reasoning.", warning: true)
                 testRow
@@ -147,7 +149,8 @@ struct SettingsView: View {
         SettingsSection(title: "Privacy") {
             Toggle("Hide the prompter from screen recordings", isOn: s.hideFromRecordings).toggleStyle(SwitchStyle())
             Hint("Keeps it out of screenshots, QuickTime, and recording and screen-sharing apps that honour macOS window privacy. "
-                 + "A camera pointed at the screen, or a capture card, still sees it. ⌃⌥H switches it while recording.")
+                 + "A camera pointed at the screen, or a capture card, still sees it."
+                 + (controller.settings.shortcut(.toggleHidden).map { " \($0.label) switches it while recording." } ?? ""))
             Toggle("Click-through (the mouse passes through the prompter)", isOn: s.clickThrough).toggleStyle(SwitchStyle())
         }
     }

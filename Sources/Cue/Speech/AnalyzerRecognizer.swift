@@ -21,6 +21,13 @@ final class AnalyzerRecognizer: Recognizer {
     private var results: Task<Void, Never>?
     private weak var audio: AudioInput?
     private var running = false
+    /// Set by stop(), including while start() is still waiting; a recogniser is used once.
+    private var cancelled = false
+
+    /// Stopped while start() was waiting: give up before touching the shared microphone feed.
+    private func checkCancelled() throws {
+        if cancelled { throw CancellationError() }
+    }
 
     func start(audio: AudioInput) async throws {
         let english = Locale(identifier: "en-US")
@@ -38,6 +45,7 @@ final class AnalyzerRecognizer: Recognizer {
         } else {
             throw SpeechError.unavailable("Apple's on-device speech models don't support English on this Mac. Choose classic Dictation in Settings → Speech.")
         }
+        try checkCancelled()
 
         do {
             if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
@@ -54,11 +62,13 @@ final class AnalyzerRecognizer: Recognizer {
                 }
                 defer { ticker.cancel() }
                 try await request.downloadAndInstall()
+                try checkCancelled()
                 onStatus?("Getting ready…")
             }
             guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else {
                 throw SpeechError.unavailable("Apple's speech model has no audio format it can use.")
             }
+            try checkCancelled()
 
             let analyzer = SpeechAnalyzer(modules: [module])
             if modelName == "DictationTranscriber", !contextualStrings.isEmpty {
@@ -68,19 +78,24 @@ final class AnalyzerRecognizer: Recognizer {
             }
             let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
             try await analyzer.start(inputSequence: stream)
+            if cancelled {
+                continuation.finish()
+                await analyzer.cancelAndFinishNow()
+                throw CancellationError()
+            }
             self.analyzer = analyzer
             self.continuation = continuation
             self.audio = audio
             running = true
 
             let converter = BufferConverter(to: format)
-            audio.sink.set { buffer in
+            audio.sink.set({ buffer in
                 do {
                     if let converted = try converter.convert(buffer) { continuation.yield(AnalyzerInput(buffer: converted)) }
                 } catch {
                     Log.error("Audio conversion failed: \(error.localizedDescription)")
                 }
-            }
+            }, owner: self)
             Log.info("Speech analyzer on: \(modelName), \(format.sampleRate) Hz")
         } catch {
             results?.cancel()
@@ -109,9 +124,10 @@ final class AnalyzerRecognizer: Recognizer {
     }
 
     func stop() {
+        cancelled = true
         guard running || analyzer != nil || results != nil else { return }
         running = false
-        audio?.sink.set(nil)
+        audio?.sink.clear(owner: self)
         continuation?.finish()
         continuation = nil
         results?.cancel()

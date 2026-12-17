@@ -43,6 +43,8 @@ final class DictationRecognizer: Recognizer {
     private var rotateTimer: Timer?
     private var failures: [Date] = []
     private var running = false
+    /// Set by stop(), including while start() is still waiting; a recogniser is used once.
+    private var cancelled = false
     private weak var audio: AudioInput?
 
     private let segmentLength: TimeInterval = 50
@@ -60,6 +62,7 @@ final class DictationRecognizer: Recognizer {
 
     func start(audio: AudioInput) async throws {
         guard await Self.authorize() else { throw SpeechError.speechDenied }
+        if cancelled { throw CancellationError() }   // stopped while waiting for permission
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")) else {
             throw SpeechError.unavailable("English speech recognition isn't available on this Mac.")
         }
@@ -72,17 +75,18 @@ final class DictationRecognizer: Recognizer {
         running = true
         failures = []
         let box = self.box
-        audio.sink.set { buffer in box.append(buffer) }
+        audio.sink.set({ buffer in box.append(buffer) }, owner: self)
         beginSegment()
         Log.info("Dictation recogniser on (on device: \(recognizer.supportsOnDeviceRecognition))")
     }
 
     func stop() {
+        cancelled = true
         running = false
         generation += 1
         rotateTimer?.invalidate()
         rotateTimer = nil
-        audio?.sink.set(nil)
+        audio?.sink.clear(owner: self)
         box.request?.endAudio()
         box.request = nil
         task?.cancel()

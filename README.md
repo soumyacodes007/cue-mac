@@ -22,7 +22,7 @@ Paste your script and press **⌃⌥P**. The notch grows into a black panel righ
 
 ## Install
 
-Download `Cue-<version>.dmg` from Releases (or the **Cue-dmg** artifact of the latest CI run), open it and drag Cue to Applications.
+Download the **Cue-dmg** artifact from the latest CI run on the Actions page (or `Cue-<version>.dmg` from Releases once a version is tagged), open it and drag Cue to Applications.
 
 The build isn't notarized yet. On first launch macOS will refuse to open it: go to **System Settings → Privacy & Security** and click **Open Anyway**.
 

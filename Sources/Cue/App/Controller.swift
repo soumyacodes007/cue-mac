@@ -37,6 +37,8 @@ final class Controller: ObservableObject {
     /// The judge's last verdict, briefly, for the prompter's status row.
     @Published private(set) var judgeFlash: Bool?
     @Published private(set) var hotkeyConflicts: [HotkeyAction] = []
+    /// Listening itself failed (not just any warning), for the prompter's "Can't listen".
+    @Published private(set) var listenFailed = false
 
     private(set) var mode: CueMode = .script
     private(set) var script: ScriptSession?
@@ -55,6 +57,11 @@ final class Controller: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var activity: NSObjectProtocol?
     private var tuckWork: DispatchWorkItem?
+    /// True while a transcript is being applied, so a finish can tell speech from skipping.
+    private var hearing = false
+    private var finishedBySpeech = false
+    /// The recogniser still starting up, so Stop can cancel it.
+    private var starting: Recognizer?
     /// Self-test only: listen to text handed in by the test instead of the microphone.
     var simulated = false
 
@@ -88,10 +95,11 @@ final class Controller: ObservableObject {
             ProcessInfo.processInfo.endActivity(activity)
             self.activity = nil
         }
-        // At the last word: show "Done" for a moment, then tuck back into the notch.
+        // Read to the last word: show "Done" for a moment, then tuck back into the notch. Not when the
+        // end was reached by skipping, or in a checklist, where points can still be brought back.
         tuckWork?.cancel()
         tuckWork = nil
-        if state == .finished {
+        if state == .finished && finishedBySpeech && script != nil {
             let work = DispatchWorkItem { [weak self] in
                 MainActor.assumeIsolated {
                     guard let self, self.state == .finished else { return }
@@ -115,7 +123,8 @@ final class Controller: ObservableObject {
     If you skip a line or go off script for a moment, Cue finds you again. \
     [Try pausing with ⌃⌥P, then press it again to carry on.]
 
-    Nobody else can see this. Screen recordings, screenshots and video calls leave it out. \
+    Screenshots and screen recordings leave this out, so only you see it. \
+    Try a short test recording before an important one. \
     When you are done, paste your own script into Cue and press Start.
     """
 
@@ -163,29 +172,36 @@ final class Controller: ObservableObject {
     }
 
     func start(_ requested: CueMode? = nil) {
+        let mode = requested ?? settings.mode
+        // Check there's something to present before stopping what's running.
+        switch mode {
+        case .script:
+            guard ScriptSession(script: settings.script).follower.spokenWords > 0 else {
+                show(Notice(text: "Write or import a script first.", kind: .warning))
+                return
+            }
+        case .checklist:
+            guard !ChecklistSession(text: settings.checklist).items.isEmpty else {
+                show(Notice(text: "Add a talking point or two first, one per line.", kind: .warning))
+                return
+            }
+        }
         stopListening()
         judgeLoop?.stop()
         judgeLoop = nil
-        let mode = requested ?? settings.mode
         self.mode = mode
         notice = nil
+        listenFailed = false
+        finishedBySpeech = false
 
         switch mode {
         case .script:
             let session = ScriptSession(script: settings.script)
-            guard session.follower.spokenWords > 0 else {
-                show(Notice(text: "Write or import a script first.", kind: .warning))
-                return
-            }
             session.onMove = { [weak self] in self?.moved() }
             script = session
             checklist = nil
         case .checklist:
             let session = ChecklistSession(text: settings.checklist)
-            guard !session.items.isEmpty else {
-                show(Notice(text: "Add a talking point or two first, one per line.", kind: .warning))
-                return
-            }
             session.onMove = { [weak self] in self?.moved() }
             checklist = session
             script = nil
@@ -261,6 +277,7 @@ final class Controller: ObservableObject {
         if let script { pace.record(script.follower.spokenWordsBefore(script.position)) }
         updateProgress()
         if isFinished && state != .finished && state != .stopped {
+            finishedBySpeech = hearing
             stopListening()
             state = .finished
             Log.info("Finished")
@@ -299,27 +316,35 @@ final class Controller: ObservableObject {
         guard attempt == listenAttempt, state == .preparing else { return }
 
         let recognizer = makeRecognizer(settings.speechEngine)
+        starting = recognizer
+        defer { if starting === recognizer { starting = nil } }
         do {
             try audio.start(deviceUID: settings.microphone)
             try await recognizer.start(audio: audio)
         } catch {
             recognizer.stop()
-            audio.stop()
+            // An abandoned attempt leaves the microphone alone: a newer one may be using it.
             guard attempt == listenAttempt, state == .preparing else { return }
+            audio.stop()
             // The long-form model is new; if it can't start, Dictation can.
             if settings.speechEngine == .analyzer && !(error is SpeechError && isPermissionError(error)) {
                 Log.error("Speech analyzer couldn't start (\(error.localizedDescription)); using Dictation")
                 show(Notice(text: "Apple's on-device speech couldn't start, so Cue is using classic Dictation for now. \(error.localizedDescription)", kind: .warning))
                 let fallback = makeRecognizer(.dictation)
+                starting = fallback
                 do {
                     try audio.start(deviceUID: settings.microphone)
                     try await fallback.start(audio: audio)
-                    guard attempt == listenAttempt, state == .preparing else { fallback.stop(); audio.stop(); return }
+                    guard attempt == listenAttempt, state == .preparing else { fallback.stop(); return }
+                    if starting === fallback { starting = nil }
                     self.recognizer = fallback
                     state = .listening
+                    listenFailed = false
                     return
                 } catch {
                     fallback.stop()
+                    if starting === fallback { starting = nil }
+                    guard attempt == listenAttempt, state == .preparing else { return }
                     audio.stop()
                     failListening(error, fix: fix(for: error))
                     return
@@ -330,11 +355,11 @@ final class Controller: ObservableObject {
         }
         guard attempt == listenAttempt, state == .preparing else {
             recognizer.stop()
-            audio.stop()
             return
         }
         self.recognizer = recognizer
         state = .listening
+        listenFailed = false
         if notice?.kind == .info { notice = nil }
     }
 
@@ -357,6 +382,7 @@ final class Controller: ObservableObject {
             guard let self else { return }
             self.stopListening()
             self.state = .paused
+            self.listenFailed = true
             self.show(Notice(text: message, kind: .warning))
         }
         recognizer.onStatus = { [weak self] text in self?.preparingText = text }
@@ -367,6 +393,8 @@ final class Controller: ObservableObject {
 
     private func heard(_ text: String, final: Bool) {
         guard state == .listening else { return }
+        hearing = true
+        defer { hearing = false }
         if let script {
             if final { script.final(text) } else { script.partial(text) }
         } else if let checklist {
@@ -377,6 +405,8 @@ final class Controller: ObservableObject {
 
     private func stopListening() {
         listenAttempt += 1
+        starting?.stop()
+        starting = nil
         recognizer?.stop()
         recognizer = nil
         audio.stop()
@@ -389,6 +419,7 @@ final class Controller: ObservableObject {
     private func failListening(_ error: Error, fix: Notice.Fix?) {
         Log.error("Can't listen: \(error.localizedDescription)")
         state = .paused
+        listenFailed = true
         show(Notice(text: error.localizedDescription, kind: .warning, fix: fix))
     }
 

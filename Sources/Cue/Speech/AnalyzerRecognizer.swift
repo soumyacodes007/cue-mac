@@ -1,14 +1,20 @@
 import AVFoundation
 import Speech
 
-/// Apple's long-form on-device model (SpeechAnalyzer + SpeechTranscriber, macOS 26). Its English model
-/// is downloaded once by macOS and then runs entirely on this Mac.
+/// Apple's on-device speech through SpeechAnalyzer (macOS 26). It uses the long-form SpeechTranscriber
+/// model where this Mac can run it, and otherwise Apple's Dictation model through the same API, which
+/// also takes words from the script as hints. Either model is downloaded once by macOS, then runs here.
 @MainActor
 final class AnalyzerRecognizer: Recognizer {
     var onPartial: ((String) -> Void)?
     var onFinal: ((String) -> Void)?
     var onFailure: ((String) -> Void)?
     var onStatus: ((String) -> Void)?
+
+    /// Names and unusual words from the script (used by the Dictation model).
+    var contextualStrings: [String] = []
+    /// Which model ended up listening, for the log and the self-test.
+    private(set) var modelName = ""
 
     private var analyzer: SpeechAnalyzer?
     private var continuation: AsyncStream<AnalyzerInput>.Continuation?
@@ -17,37 +23,70 @@ final class AnalyzerRecognizer: Recognizer {
     private var running = false
 
     func start(audio: AudioInput) async throws {
-        guard SpeechTranscriber.isAvailable else {
-            throw SpeechError.unavailable("This Mac can't run Apple's long-form speech model. Choose Apple Dictation in Settings → Speech.")
+        let english = Locale(identifier: "en-US")
+        let module: any SpeechModule
+        if SpeechTranscriber.isAvailable, let locale = await SpeechTranscriber.supportedLocale(equivalentTo: english) {
+            let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
+            module = transcriber
+            modelName = "SpeechTranscriber"
+            results = consume(transcriber.results) { (String($0.text.characters), $0.isFinal) }
+        } else if let locale = await DictationTranscriber.supportedLocale(equivalentTo: english) {
+            let transcriber = DictationTranscriber(locale: locale, preset: .progressiveLongDictation)
+            module = transcriber
+            modelName = "DictationTranscriber"
+            results = consume(transcriber.results) { (String($0.text.characters), $0.isFinal) }
+        } else {
+            throw SpeechError.unavailable("Apple's on-device speech models don't support English on this Mac. Choose Apple Dictation in Settings → Speech.")
         }
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) else {
-            throw SpeechError.unavailable("Apple's long-form speech model doesn't support English on this Mac.")
-        }
-        let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
 
-        if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-            onStatus?("Downloading Apple's English speech model…")
-            Log.info("Installing speech assets")
-            try await request.downloadAndInstall()
-        }
-        guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
-            throw SpeechError.unavailable("Apple's speech model has no audio format it can use.")
-        }
+        do {
+            if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
+                onStatus?("Downloading Apple's English speech model…")
+                Log.info("Installing speech assets for \(modelName)")
+                try await request.downloadAndInstall()
+            }
+            guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else {
+                throw SpeechError.unavailable("Apple's speech model has no audio format it can use.")
+            }
 
-        let analyzer = SpeechAnalyzer(modules: [transcriber])
-        let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
-        try await analyzer.start(inputSequence: stream)
-        self.analyzer = analyzer
-        self.continuation = continuation
-        self.audio = audio
-        running = true
+            let analyzer = SpeechAnalyzer(modules: [module])
+            if modelName == "DictationTranscriber", !contextualStrings.isEmpty {
+                let context = AnalysisContext()
+                context.contextualStrings[.general] = Array(contextualStrings.prefix(100))
+                try? await analyzer.setContext(context)
+            }
+            let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
+            try await analyzer.start(inputSequence: stream)
+            self.analyzer = analyzer
+            self.continuation = continuation
+            self.audio = audio
+            running = true
 
-        results = Task { @MainActor [weak self] in
+            let converter = BufferConverter(to: format)
+            audio.sink.set { buffer in
+                do {
+                    if let converted = try converter.convert(buffer) { continuation.yield(AnalyzerInput(buffer: converted)) }
+                } catch {
+                    Log.error("Audio conversion failed: \(error.localizedDescription)")
+                }
+            }
+            Log.info("Speech analyzer on: \(modelName), \(format.sampleRate) Hz")
+        } catch {
+            results?.cancel()
+            results = nil
+            throw error
+        }
+    }
+
+    /// Reads one model's results on the main actor: volatile ones as partials, final ones as finals.
+    private func consume<S: AsyncSequence & Sendable>(_ sequence: S, _ read: @escaping @Sendable (S.Element) -> (String, Bool)) -> Task<Void, Never> {
+        Task { @MainActor [weak self] in
             do {
-                for try await result in transcriber.results {
-                    guard let self, self.running else { break }
-                    let text = String(result.text.characters)
-                    if result.isFinal { self.onFinal?(text) } else { self.onPartial?(text) }
+                for try await element in sequence {
+                    guard let self else { return }
+                    guard self.running else { continue }
+                    let (text, isFinal) = read(element)
+                    if isFinal { self.onFinal?(text) } else { self.onPartial?(text) }
                 }
             } catch {
                 guard let self, self.running, !Task.isCancelled else { return }
@@ -56,20 +95,10 @@ final class AnalyzerRecognizer: Recognizer {
                 self.onFailure?("Apple's speech model stopped: \(error.localizedDescription)")
             }
         }
-
-        let converter = BufferConverter(to: format)
-        audio.sink.set { buffer in
-            do {
-                if let converted = try converter.convert(buffer) { continuation.yield(AnalyzerInput(buffer: converted)) }
-            } catch {
-                Log.error("Audio conversion failed: \(error.localizedDescription)")
-            }
-        }
-        Log.info("Speech analyzer on: \(format.sampleRate) Hz")
     }
 
     func stop() {
-        guard running || analyzer != nil else { return }
+        guard running || analyzer != nil || results != nil else { return }
         running = false
         audio?.sink.set(nil)
         continuation?.finish()

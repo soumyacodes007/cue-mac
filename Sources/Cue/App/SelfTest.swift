@@ -99,11 +99,17 @@ enum SelfTest {
             if let again = c.prompter.panel { check("hidden again", !CapturePrivacy.isCapturable(again)) }
         }
 
-        // Dragged away from the notch: floating shape, then back.
+        // Dragged away from the notch: floating shape, then back (captured while visible in recordings).
+        let pinnedFrame = c.prompter.panel?.frame ?? .zero
+        c.settings.hideFromRecordings = false
         c.settings.offsetX = 180
         c.settings.offsetY = 120
         await wait(0.6)
         snapshot(c.prompter.panel?.contentView, folder, "prompter-floating.png")
+        let floatingFrame = c.prompter.panel?.frame ?? .zero
+        check("drag offset moves it", floatingFrame.minX - pinnedFrame.minX == 180 && pinnedFrame.maxY - floatingFrame.maxY == 120, "\(pinnedFrame) → \(floatingFrame)")
+        screencapture(folder, "screen-floating.png")
+        c.settings.hideFromRecordings = true
         c.settings.offsetX = nil
         c.settings.offsetY = nil
 
@@ -132,7 +138,10 @@ enum SelfTest {
         let audio = AudioInput()
         let recognizer: Recognizer
         switch engine {
-        case .analyzer: recognizer = AnalyzerRecognizer()
+        case .analyzer:
+            let analyzer = AnalyzerRecognizer()
+            analyzer.contextualStrings = ["teleprompter", "highlights"]
+            recognizer = analyzer
         case .dictation:
             // Dictation needs Speech Recognition permission, which a CI machine can't grant.
             guard SFSpeechRecognizer.authorizationStatus() == .authorized else {
@@ -159,6 +168,7 @@ enum SelfTest {
             return
         }
         let setup = Date().timeIntervalSince(started)
+        if let analyzer = recognizer as? AnalyzerRecognizer { results["\(name) model"] = analyzer.modelName }
         do {
             let file = try AVAudioFile(forReading: url)
             let format = file.processingFormat

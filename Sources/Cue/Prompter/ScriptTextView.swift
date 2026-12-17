@@ -37,6 +37,7 @@ final class ScriptTextView: NSView {
         container.widthTracksTextView = false
         layoutManager.allowsNonContiguousLayout = true
         wantsLayer = true
+        layer?.masksToBounds = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
     }
 
@@ -178,17 +179,31 @@ final class ScriptTextView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard !tokens.isEmpty else { return }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        // Never paint outside the text area: the prompter's rounded corners are right below it.
+        NSBezierPath(rect: bounds).addClip()
+
         let visible = NSRect(x: 0, y: scrollY, width: bounds.width, height: bounds.height)
         let glyphs = layoutManager.glyphRange(forBoundingRect: visible, in: container)
         layoutManager.drawGlyphs(forGlyphRange: glyphs, at: NSPoint(x: 0, y: -scrollY))
 
         // Fade the peeking line at the bottom, and the top edge once text has scrolled under it.
-        let fade = lineHeight * 0.7
-        if let bottom = NSGradient(starting: NSColor.black.withAlphaComponent(0), ending: .black) {
-            bottom.draw(from: NSPoint(x: 0, y: bounds.height - fade), to: NSPoint(x: 0, y: bounds.height), options: [.drawsAfterEndingLocation])
+        let fade = min(lineHeight * 0.7, bounds.height / 3)
+        fadeRect(NSRect(x: 0, y: bounds.height - fade, width: bounds.width, height: fade), opaqueAtTop: false)
+        if scrollY > 1 {
+            fadeRect(NSRect(x: 0, y: 0, width: bounds.width, height: lineHeight * 0.35), opaqueAtTop: true)
         }
-        if scrollY > 1, let top = NSGradient(starting: .black, ending: NSColor.black.withAlphaComponent(0)) {
-            top.draw(from: NSPoint(x: 0, y: 0), to: NSPoint(x: 0, y: lineHeight * 0.35), options: [.drawsBeforeStartingLocation])
-        }
+    }
+
+    /// Black fading to clear inside `rect` only (this view is flipped: small y is the top).
+    private func fadeRect(_ rect: NSRect, opaqueAtTop: Bool) {
+        guard let gradient = NSGradient(starting: NSColor.black.withAlphaComponent(0), ending: .black) else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: rect).addClip()
+        let clearEdge = NSPoint(x: rect.minX, y: opaqueAtTop ? rect.maxY : rect.minY)
+        let blackEdge = NSPoint(x: rect.minX, y: opaqueAtTop ? rect.minY : rect.maxY)
+        gradient.draw(from: clearEdge, to: blackEdge, options: [])
+        NSGraphicsContext.restoreGraphicsState()
     }
 }

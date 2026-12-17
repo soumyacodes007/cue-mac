@@ -80,27 +80,29 @@ struct MainView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 18) {
-            Text("Cue").font(.system(size: 15, weight: .semibold))
+        // One row level with the window buttons: the title, then text tabs on the right.
+        HStack(spacing: 4) {
+            Text("Cue").font(.system(size: 13, weight: .semibold))
             Spacer()
             ForEach(MainTab.allCases, id: \.self) { tab in
                 Button { state.tab = tab } label: {
-                    VStack(spacing: 6) {
-                        Text(tab.rawValue)
-                            .font(.system(size: 13, weight: state.tab == tab ? .semibold : .medium))
-                            .foregroundStyle(state.tab == tab ? Theme.ink : Theme.secondary)
-                        Rectangle().fill(state.tab == tab ? Theme.ink : Color.clear).frame(height: 1.5)
-                    }
-                    .fixedSize()
-                    .contentShape(Rectangle())
+                    Text(tab.rawValue)
+                        .font(.system(size: 12.5, weight: state.tab == tab ? .semibold : .medium))
+                        .foregroundStyle(state.tab == tab ? Theme.ink : Theme.secondary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 24)
+                        .background(Capsule().fill(state.tab == tab ? Theme.raised : Color.clear))
+                        .overlay(Capsule().strokeBorder(state.tab == tab ? Theme.hairline : Color.clear))
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(state.tab == tab ? .isSelected : [])
             }
         }
-        .padding(.leading, 84)
-        .padding(.trailing, 20)
-        .padding(.top, 16)
-        .frame(height: 52, alignment: .bottom)
+        .padding(.leading, 80)
+        .padding(.trailing, 14)
+        .frame(height: 38)
+        .padding(.top, 1)
     }
 
     private var footer: some View {

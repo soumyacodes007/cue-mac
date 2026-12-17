@@ -267,7 +267,10 @@ private struct SliderRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Text(title).frame(width: 130, alignment: .leading)
-            Slider(value: $value, in: range, step: step).tint(Theme.ink)
+            // Rounded in the binding rather than with step:, which would draw a row of tick marks.
+            Slider(value: Binding(get: { value }, set: { value = (($0 / step).rounded() * step) }), in: range)
+                .tint(Theme.ink)
+                .controlSize(.small)
             Text(label(value)).foregroundStyle(Theme.secondary).monospacedDigit().frame(width: 52, alignment: .trailing)
         }
     }

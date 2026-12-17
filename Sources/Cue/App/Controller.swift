@@ -303,7 +303,9 @@ final class Controller: ObservableObject {
             dictation.contextualStrings = contextualWords()
             recognizer = dictation
         case .analyzer:
-            recognizer = AnalyzerRecognizer()
+            let analyzer = AnalyzerRecognizer()
+            analyzer.contextualStrings = contextualWords()
+            recognizer = analyzer
         }
         recognizer.onPartial = { [weak self] text in self?.heard(text, final: false) }
         recognizer.onFinal = { [weak self] text in self?.heard(text, final: true) }
